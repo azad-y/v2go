@@ -6,13 +6,12 @@ A high-performance Go rewrite of [Epodonios/v2ray-configs](https://github.com/Ep
 
 ## How It Works
 
-Every configuration passes through a five-stage pipeline:
+Every configuration passes through a four-stage pipeline:
 
 1. **Fetch** — Roughly 35 public subscription sources are downloaded concurrently (base64 and plain-text formats).
 2. **Screen** — A fast TCP connectivity check filters out unreachable servers, invalid parameters that crash clients are rejected, and identity-based deduplication (protocol, credentials, host, port) removes duplicates even when names differ.
 3. **Live test** — Each surviving config is converted into an outbound-only Xray configuration and run in an embedded [Xray-core](https://github.com/XTLS/Xray-core) instance in memory. An HTTP request to a 204 test endpoint is made through the proxy. Only configs that successfully pass real traffic are kept. No external binaries, no subprocesses, no open ports.
 4. **Publish** — Working configs are renamed to a consistent format (`v2go | DE | VLESS | 1`), tagged by GeoIP country, and written into the subscription files listed below. Configs whose server address is a Cloudflare IP are additionally collected into a dedicated file.
-5. **Clean up** — Subscription files that have not been refreshed within 24 hours are removed automatically.
 
 The pipeline runs hourly via GitHub Actions. A typical run fetches around 50,000 raw configs, deduplicates them to roughly 10,000-15,000 candidates, live-tests all of them in about two minutes, and publishes the several hundred that demonstrably work.
 
@@ -144,7 +143,7 @@ https://raw.githubusercontent.com/Danialsamadi/v2go/main/Sub2.txt
 ...
 ```
 
-Higher-numbered files exist when enough working configs are available; stale files are removed automatically after 24 hours.
+Higher-numbered files exist when enough working configs are available; files from earlier runs are replaced on every successful run.
 
 ## Compatible Clients
 
@@ -170,7 +169,7 @@ Higher-numbered files exist when enough working configs are available; stale fil
 | `internal/tester` | Runs each config in an embedded in-memory Xray-core instance and probes a 204 endpoint through it |
 | `cloudflare.go` | Matches server IPs against Cloudflare CIDR ranges and writes `cloudflare.txt` |
 | `sort.go` | Splits the working set into per-protocol files |
-| `.github/workflows/update-configs.yml` | Hourly automated pipeline runs and 24-hour stale-file cleanup |
+| `.github/workflows/update-configs.yml` | Scheduled automated pipeline runs |
 
 ### Design Notes
 

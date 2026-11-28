@@ -99,7 +99,7 @@ func parseFlags(args []string) (options, error) {
 
 	var (
 		showVersion = fs.Bool("version", false, "print version and exit")
-		inputFile  = fs.String("input", "",
+		inputFile   = fs.String("input", "",
 			"read configs from this `file` (plain list or base64 subscription)\ninstead of fetching the built-in sources")
 		concurrency = fs.Int("concurrency", envInt("V2GO_TEST_CONCURRENCY", testConcurrency),
 			"configs to test in parallel; above ~500 the network saturates and\nworking configs start reading as dead")
@@ -285,6 +285,11 @@ func run(args []string) error {
 	// the country tagging below is based on.
 	working := liveTest(ctx, candidates, opts)
 	passedCount := len(working)
+	// Stop before touching the published files: an empty result (network
+	// outage, every source down) must not replace the last good lists.
+	if passedCount == 0 {
+		return fmt.Errorf("no configuration passed the live test; existing output files left unchanged")
+	}
 	if len(working) > maxOutputConfigs {
 		working = working[:maxOutputConfigs]
 	}
@@ -431,7 +436,7 @@ func fetchAllConfigs(client *http.Client, base64Links, textLinks []string) ([]st
 	for result := range resultChan {
 		if result.StatusCode != http.StatusOK || result.Error != nil {
 			status := "Error"
-			if result.StatusCode > 0 {
+			if result.StatusCode > 0 && result.StatusCode != http.StatusOK {
 				status = fmt.Sprintf("HTTP %d", result.StatusCode)
 			}
 			failedLinks = append(failedLinks, fmt.Sprintf("%s (%s)", result.URL, status))
@@ -471,6 +476,12 @@ func fetchAndDecodeBase64(client *http.Client, url string) Result {
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		res.Error = err
+		return res
+	}
+
+	// Some "base64" sources serve a plain list
+	if strings.Contains(string(body), "://") {
+		res.Content = string(body)
 		return res
 	}
 
@@ -518,14 +529,17 @@ func fetchText(client *http.Client, url string) Result {
 	return res
 }
 
+// decodeBase64 accepts what subscription sources actually serve: standard or
+// URL-safe alphabet, with or without padding, possibly wrapped over lines.
 func decodeBase64(encoded []byte) (string, error) {
-	// Add padding if necessary
-	encodedStr := string(encoded)
-	if len(encodedStr)%4 != 0 {
-		encodedStr += strings.Repeat("=", 4-len(encodedStr)%4)
-	}
+	s := strings.Join(strings.Fields(string(encoded)), "")
+	s = strings.TrimRight(s, "=")
 
-	decoded, err := base64.StdEncoding.DecodeString(encodedStr)
+	enc := base64.RawStdEncoding
+	if strings.ContainsAny(s, "-_") {
+		enc = base64.RawURLEncoding
+	}
+	decoded, err := enc.DecodeString(s)
 	if err != nil {
 		return "", err
 	}
@@ -537,6 +551,11 @@ func decodeBase64(encoded []byte) (string, error) {
 func sanitizeConfig(config string) string {
 	// Fix HTML entities: &amp; → &
 	config = strings.ReplaceAll(config, "&amp;", "&")
+	config = strings.TrimSpace(config)
+	// Both spellings are in use; the rest of the pipeline knows "hy2".
+	if rest, ok := strings.CutPrefix(config, "hysteria2://"); ok {
+		config = "hy2://" + rest
+	}
 	return config
 }
 
@@ -636,7 +655,9 @@ func filterForProtocols(data []string, protocols []string) []string {
 
 				// Life Guard: Port Checker (TCP Connectivity Test)
 				host, port := getHostPort(line, currentProtocol)
-				if !checkPort(host, port) {
+				// Hysteria2 runs over UDP (QUIC), so a TCP dial would reject
+				// working servers; the live test alone decides for those.
+				if currentProtocol != "hy2" && !checkPort(host, port) {
 					continue
 				}
 
@@ -879,20 +900,33 @@ func downloadGeoIPDB() error {
 	// Using a reliable mirror
 	url := "https://raw.githubusercontent.com/6Kmfi6HP/maxmind/main/GeoLite2-Country.mmdb"
 
-	resp, err := http.Get(url)
+	client := &http.Client{Timeout: 2 * time.Minute}
+	resp, err := client.Get(url)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
 
-	out, err := os.Create(dbPath)
+	// Write to a temporary name first, so a failed download is retried next
+	// run instead of leaving a corrupt database behind.
+	tmp := dbPath + ".tmp"
+	out, err := os.Create(tmp)
 	if err != nil {
 		return err
 	}
-	defer out.Close()
+	defer os.Remove(tmp) // no-op once renamed
 
 	_, err = io.Copy(out, resp.Body)
-	return err
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp, dbPath)
 }
 
 func cleanExistingFiles(base64Folder string) {
@@ -1034,11 +1068,8 @@ func writeSubFile(filename, header string, configs []string) error {
 func calculateStats(configs []string) map[string]int {
 	stats := make(map[string]int)
 	for _, config := range configs {
-		for _, protocol := range protocols {
-			if strings.HasPrefix(config, protocol) {
-				stats[protocol]++
-				break
-			}
+		if protocol := protocolOf(config); protocol != "" {
+			stats[protocol]++
 		}
 	}
 	return stats
@@ -1177,6 +1208,18 @@ func getHostPort(config, protocol string) (string, string) {
 			}
 		}
 	default:
+		// Legacy Shadowsocks form: ss://base64(method:password@host:port)#name
+		if protocol == "ss" {
+			body, _, _ := strings.Cut(strings.TrimPrefix(config, "ss://"), "#")
+			body, _, _ = strings.Cut(body, "?")
+			if !strings.Contains(body, "@") {
+				if decoded, err := decodeBase64([]byte(strings.TrimSuffix(body, "/"))); err == nil {
+					if host, port, err := net.SplitHostPort(decoded[strings.LastIndex(decoded, "@")+1:]); err == nil {
+						return host, port
+					}
+				}
+			}
+		}
 		u, err := url.Parse(config)
 		if err == nil {
 			return u.Hostname(), u.Port()

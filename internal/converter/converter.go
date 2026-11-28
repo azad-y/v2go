@@ -70,6 +70,9 @@ func parseVLESS(link string) (M, error) {
 	if err != nil {
 		return nil, err
 	}
+	if u.User == nil {
+		return nil, fmt.Errorf("missing UUID")
+	}
 	uuid := u.User.Username()
 	if uuid == "" {
 		return nil, fmt.Errorf("missing UUID")
@@ -300,7 +303,7 @@ func parseTrojan(link string) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	password, _ := url.QueryUnescape(u.User.Username())
+	password := userInfo(u)
 	if password == "" {
 		return nil, fmt.Errorf("missing password")
 	}
@@ -332,10 +335,7 @@ func parseHysteria2(link string) (M, error) {
 		return nil, err
 	}
 
-	auth := ""
-	if u.User != nil {
-		auth, _ = url.QueryUnescape(u.User.Username())
-	}
+	auth := userInfo(u)
 	if auth == "" {
 		return nil, fmt.Errorf("missing auth")
 	}
@@ -387,6 +387,20 @@ func parseHysteria2(link string) (M, error) {
 		},
 		"streamSettings": stream,
 	}, nil
+}
+
+// userInfo returns the whole userinfo part as one secret. url.Parse has already
+// percent-decoded it (decoding again would turn '+' into a space), and splits it
+// at the first ':', which for these protocols is part of the password.
+func userInfo(u *url.URL) string {
+	if u.User == nil {
+		return ""
+	}
+	s := u.User.Username()
+	if p, ok := u.User.Password(); ok {
+		s += ":" + p
+	}
+	return s
 }
 
 func buildStreamSettings(params url.Values) M {
