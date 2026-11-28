@@ -136,7 +136,7 @@ func parseFlags(args []string) (options, error) {
 // errVersionPrinted signals that -version did its job; not a failure.
 var errVersionPrinted = errors.New("version printed")
 
-var fixedText = `#profile-title: base64:8J+GkyBHaXRodWIgfCBEYW5pYWwgU2FtYWRpIPCfkI0=
+var fixedText = `#profile-title: base64:8J+GkyB2Mmdv
 #profile-update-interval: 1
 #support-url: https://github.com/azad-y/v2go
 #profile-web-page-url: https://github.com/azad-y/v2go
@@ -1051,7 +1051,7 @@ func splitIntoFiles(base64Folder string, configs []string) error {
 
 	for i := 0; i < numFiles; i++ {
 		// Create custom header for this file
-		profileTitle := fmt.Sprintf("🆓 Git:DanialSamadi | Sub%d 🔥", i+1)
+		profileTitle := fmt.Sprintf("🆓 v2go | Sub%d 🔥", i+1)
 		encodedTitle := base64.StdEncoding.EncodeToString([]byte(profileTitle))
 		customFixedText := fmt.Sprintf(`#profile-title: base64:%s
 #profile-update-interval: 1
