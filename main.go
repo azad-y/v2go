@@ -1130,7 +1130,7 @@ func liveTest(ctx context.Context, configs []string, opts options) []tester.Resu
 	streamed := 0
 	onPass := func(r tester.Result) {}
 	if f, err := os.Create(liveOutputFile); err != nil {
-		fmt.Printf("Warning: could not open %s: %v\\n", liveOutputFile, err)
+		fmt.Printf("Warning: could not open %s: %v\n", liveOutputFile, err)
 	} else {
 		defer f.Close()
 		fmt.Printf("Streaming up to %d working configs to %s as they are found\\n", maxOutputConfigs, liveOutputFile)
