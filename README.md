@@ -8,12 +8,12 @@ A high-performance Go rewrite of [Epodonios/v2ray-configs](https://github.com/Ep
 
 Every configuration passes through a four-stage pipeline:
 
-1. **Fetch** — Roughly 35 public subscription sources are downloaded concurrently (base64 and plain-text formats).
+1. **Fetch** — More than 30 public subscription sources are downloaded concurrently (base64 and plain-text formats).
 2. **Screen** — A fast TCP connectivity check filters out unreachable servers, invalid parameters that crash clients are rejected, and identity-based deduplication (protocol, credentials, host, port) removes duplicates even when names differ.
 3. **Live test** — Each surviving config is converted into an outbound-only Xray configuration and run in an embedded [Xray-core](https://github.com/XTLS/Xray-core) instance in memory. An HTTP request to a 204 test endpoint is made through the proxy. Only configs that successfully pass real traffic are kept. No external binaries, no subprocesses, no open ports.
 4. **Publish** — The 100 fastest working configs are kept, ordered by measured delay, renamed to a consistent format (`v2go | DE | VLESS | 1`), tagged by GeoIP country, and written into the subscription files listed below. Configs whose server address is a Cloudflare IP are additionally collected into a dedicated file.
 
-The pipeline runs hourly via GitHub Actions. A typical run fetches around 50,000 raw configs, deduplicates them to roughly 10,000-15,000 candidates, live-tests all of them in about two minutes, and publishes the 100 fastest that demonstrably work.
+The pipeline runs via GitHub Actions once a day (00:00 UTC), on every push to `main`, and on demand. A typical run fetches around 70,000 raw configs, screens them to roughly 10,000 candidates, live-tests all of them in under a minute, and publishes the 100 fastest that demonstrably work.
 
 ### Why Live Testing Matters
 
@@ -158,7 +158,7 @@ Higher-numbered files exist when enough working configs are available; files fro
 
 1. Copy one of the subscription links above.
 2. Open your client's subscription settings and paste the link.
-3. Update the subscription regularly; the lists are refreshed hourly.
+3. Update the subscription regularly; the lists are refreshed daily.
 
 ## Architecture
 
@@ -176,7 +176,7 @@ Higher-numbered files exist when enough working configs are available; files fro
 - Xray-core is embedded as a Go library. Testing a config requires no subprocess, no temporary files, and no listening ports; cleanup is a single in-memory close.
 - Live-test concurrency defaults to 500. Measurements on real config sets showed accuracy degrades above that point: network saturation causes working configs to time out and be reported dead.
 - Per-config CPU cost is approximately 40 microseconds; the test stage is bounded almost entirely by network round-trips.
-- CI uses shallow and blob-filtered checkouts. Because generated output is committed hourly, repository history is large; partial clones keep workflow runs to a few minutes.
+- CI uses shallow and blob-filtered checkouts. Because generated output is committed on every run, repository history is large; partial clones keep workflow runs to a few minutes.
 
 ## Contributing
 

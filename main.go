@@ -146,7 +146,6 @@ var protocols = []string{"vmess", "vless", "trojan", "ss", "ssr", "hy2", "tuic",
 
 var links = []string{
 	"https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt",
-	"https://raw.githubusercontent.com/mfuu/v2ray/master/v2ray",
 	"https://raw.githubusercontent.com/ts-sf/fly/main/v2",
 	"https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/refs/heads/main/mci/sub_1.txt",
 	"https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/refs/heads/main/mci/sub_2.txt",
@@ -162,20 +161,15 @@ var links = []string{
 var dirLinks = []string{
 	"https://v2.alicivil.workers.dev",
 	"https://raw.githubusercontent.com/Surfboardv2ray/TGParse/main/splitted/mixed",
-	"https://raw.githubusercontent.com/itsyebekhe/PSG/main/lite/subscriptions/xray/normal/mix",
 	"https://raw.githubusercontent.com/HosseinKoofi/GO_V2rayCollector/main/mixed_iran.txt",
 	"https://raw.githubusercontent.com/arshiacomplus/v2rayExtractor/refs/heads/main/mix/sub.html",
 	"https://raw.githubusercontent.com/Rayan-Config/C-Sub/refs/heads/main/configs/proxy.txt",
 	"https://raw.githubusercontent.com/mahdibland/ShadowsocksAggregator/master/Eternity.txt",
 	"https://raw.githubusercontent.com/Everyday-VPN/Everyday-VPN/main/subscription/main.txt",
-	"https://raw.githubusercontent.com/MahsaNetConfigTopic/config/refs/heads/main/xray_final.txt",
-	"https://github.com/Epodonios/v2ray-configs/raw/main/All_Configs_Sub.txt",
 	"https://raw.githubusercontent.com/V2RayRoot/V2RayConfig/refs/heads/main/Config/vless.txt",
 	"https://raw.githubusercontent.com/V2RayRoot/V2RayConfig/refs/heads/main/Config/vmess.txt",
-	"https://raw.githubusercontent.com/ebrasha/free-v2ray-public-list/refs/heads/main/all_extracted_configs.txt",
 	"https://raw.githubusercontent.com/miladtahanian/V2RayScrapeByCountry/refs/heads/main/output_configs/Vless.txt",
 	"https://raw.githubusercontent.com/miladtahanian/V2RayScrapeByCountry/refs/heads/main/output_configs/Vmess.txt",
-	"https://raw.githubusercontent.com/miladtahanian/V2ray-Config/main/All_Configs_Sub.txt",
 	"https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/refs/heads/main/all_configs.txt",
 	"https://raw.githubusercontent.com/Kolandone/v2raycollector/refs/heads/main/config.txt",
 	"https://raw.githubusercontent.com/mohamadfg-dev/telegram-v2ray-configs-collector/refs/heads/main/category/vless.txt",
@@ -287,9 +281,11 @@ func run(args []string) error {
 	// the country tagging below is based on.
 	working := liveTest(ctx, candidates, opts)
 	passedCount := len(working)
+	passed := working
 	// Stop before touching the published files: an empty result (network
 	// outage, every source down) must not replace the last good lists.
 	if passedCount == 0 {
+		printProtocolStats(os.Stdout, candidates, nil, nil)
 		return fmt.Errorf("no configuration passed the live test; existing output files left unchanged")
 	}
 	// Fastest first, so the cap keeps the lowest-delay configs.
@@ -297,6 +293,7 @@ func run(args []string) error {
 	if len(working) > maxOutputConfigs {
 		working = working[:maxOutputConfigs]
 	}
+	printProtocolStats(os.Stdout, candidates, passed, working)
 	// Keep the streaming file consistent with every other generated output.
 	// liveTest writes a bounded interim list for interrupted runs; after a
 	// complete test, replace it with the fastest ones.
