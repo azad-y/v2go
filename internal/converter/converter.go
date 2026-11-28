@@ -70,6 +70,9 @@ func parseVLESS(link string) (M, error) {
 	if err != nil {
 		return nil, err
 	}
+	if u.User == nil {
+		return nil, fmt.Errorf("missing UUID")
+	}
 	uuid := u.User.Username()
 	if uuid == "" {
 		return nil, fmt.Errorf("missing UUID")
@@ -300,7 +303,7 @@ func parseTrojan(link string) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	password, _ := url.QueryUnescape(u.User.Username())
+	password := userInfo(u)
 	if password == "" {
 		return nil, fmt.Errorf("missing password")
 	}
@@ -332,18 +335,18 @@ func parseHysteria2(link string) (M, error) {
 		return nil, err
 	}
 
-	auth := ""
-	if u.User != nil {
-		auth, _ = url.QueryUnescape(u.User.Username())
-	}
+	auth := userInfo(u)
 	if auth == "" {
 		return nil, fmt.Errorf("missing auth")
 	}
 
-	tlsSettings := M{}
-	if sni := first(params, "sni"); sni != "" && validURLHost(sni) {
-		tlsSettings["serverName"] = sni
+	// The Hysteria transport does not derive the server name from the
+	// destination, so without one the TLS handshake cannot start.
+	sni := first(params, "sni")
+	if sni == "" || !validURLHost(sni) {
+		sni = u.Hostname()
 	}
+	tlsSettings := M{"serverName": sni}
 	if fp := first(params, "fp", "fingerprint"); fp != "" {
 		tlsSettings["fingerprint"] = fp
 	}
@@ -357,36 +360,51 @@ func parseHysteria2(link string) (M, error) {
 		tlsSettings["verifyPeerCertByName"] = vcn
 	}
 
-	hySettings := M{"auth": auth}
-
-	obfs := first(params, "obfs")
-	obfsPass := first(params, "obfs-password")
-	if obfs != "" && obfsPass != "" {
-		hySettings["obfs"] = obfs
-		hySettings["obfsPassword"] = obfsPass
-	}
-
 	stream := M{
 		"network":          "hysteria",
 		"security":         "tls",
-		"hysteriaSettings": hySettings,
+		"tlsSettings":      tlsSettings,
+		"hysteriaSettings": M{"version": 2, "auth": auth},
 	}
-	if len(tlsSettings) > 0 {
-		stream["tlsSettings"] = tlsSettings
+
+	switch obfs := first(params, "obfs"); obfs {
+	case "", "none":
+	case "salamander":
+		password := first(params, "obfs-password")
+		if password == "" {
+			return nil, fmt.Errorf("salamander obfs without a password")
+		}
+		stream["finalmask"] = M{
+			"udp": []M{{"type": "salamander", "settings": M{"password": password}}},
+		}
+	default:
+		return nil, fmt.Errorf("unsupported obfs: %s", obfs)
 	}
 
 	return M{
-		"protocol": "trojan",
+		"protocol": "hysteria",
 		"tag":      "proxy",
 		"settings": M{
-			"servers": []M{{
-				"address":  u.Hostname(),
-				"port":     port,
-				"password": auth,
-			}},
+			"version": 2,
+			"address": u.Hostname(),
+			"port":    port,
 		},
 		"streamSettings": stream,
 	}, nil
+}
+
+// userInfo returns the whole userinfo part as one secret. url.Parse has already
+// percent-decoded it (decoding again would turn '+' into a space), and splits it
+// at the first ':', which for these protocols is part of the password.
+func userInfo(u *url.URL) string {
+	if u.User == nil {
+		return ""
+	}
+	s := u.User.Username()
+	if p, ok := u.User.Password(); ok {
+		s += ":" + p
+	}
+	return s
 }
 
 func buildStreamSettings(params url.Values) M {
