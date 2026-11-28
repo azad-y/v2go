@@ -295,7 +295,11 @@ func run(args []string) error {
 	for _, result := range working {
 		liveLines = append(liveLines, result.Link)
 	}
-	if err := os.WriteFile(liveOutputFile, []byte(strings.Join(liveLines, "\\n")+func() string { if len(liveLines)>0 { return "\\n" }; return "" }()), 0644); err != nil {
+	liveContent := strings.Join(liveLines, "\n")
+	if len(liveLines) > 0 {
+		liveContent += "\n"
+	}
+	if err := os.WriteFile(liveOutputFile, []byte(liveContent), 0644); err != nil {
 		warnf("could not finalize %s: %v", liveOutputFile, err)
 	}
 	fmt.Printf("%d/%d configurations passed the live test; publishing %d (limit %d)\n", passedCount, len(candidates), len(working), maxOutputConfigs)
