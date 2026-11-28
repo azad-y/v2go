@@ -1,4 +1,4 @@
-[![GPLv3 license](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.html) [![Update Configs](https://github.com/Danialsamadi/v2go/actions/workflows/update-configs.yml/badge.svg)](https://github.com/Danialsamadi/v2go/actions/workflows/update-configs.yml) ![Go Version](https://img.shields.io/badge/Go-1.26+-blue.svg) ![GitHub Stars](https://img.shields.io/github/stars/Danialsamadi/v2go?style=flat&logo=github&color=yellow) ![Last Commit](https://img.shields.io/github/last-commit/Danialsamadi/v2go?style=flat&logo=github&color=green)
+[![GPLv3 license](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.html) [![Update Configs](https://github.com/azad-y/v2go/actions/workflows/update-configs.yml/badge.svg)](https://github.com/azad-y/v2go/actions/workflows/update-configs.yml) ![Go Version](https://img.shields.io/badge/Go-1.26+-blue.svg) ![GitHub Stars](https://img.shields.io/github/stars/azad-y/v2go?style=flat&logo=github&color=yellow) ![Last Commit](https://img.shields.io/github/last-commit/azad-y/v2go?style=flat&logo=github&color=green)
 
 # v2go — V2Ray Config Aggregator and Live Tester
 
@@ -11,9 +11,9 @@ Every configuration passes through a four-stage pipeline:
 1. **Fetch** — Roughly 35 public subscription sources are downloaded concurrently (base64 and plain-text formats).
 2. **Screen** — A fast TCP connectivity check filters out unreachable servers, invalid parameters that crash clients are rejected, and identity-based deduplication (protocol, credentials, host, port) removes duplicates even when names differ.
 3. **Live test** — Each surviving config is converted into an outbound-only Xray configuration and run in an embedded [Xray-core](https://github.com/XTLS/Xray-core) instance in memory. An HTTP request to a 204 test endpoint is made through the proxy. Only configs that successfully pass real traffic are kept. No external binaries, no subprocesses, no open ports.
-4. **Publish** — Working configs are renamed to a consistent format (`v2go | DE | VLESS | 1`), tagged by GeoIP country, and written into the subscription files listed below. Configs whose server address is a Cloudflare IP are additionally collected into a dedicated file.
+4. **Publish** — The 100 fastest working configs are kept, ordered by measured delay, renamed to a consistent format (`v2go | DE | VLESS | 1`), tagged by GeoIP country, and written into the subscription files listed below. Configs whose server address is a Cloudflare IP are additionally collected into a dedicated file.
 
-The pipeline runs hourly via GitHub Actions. A typical run fetches around 50,000 raw configs, deduplicates them to roughly 10,000-15,000 candidates, live-tests all of them in about two minutes, and publishes the several hundred that demonstrably work.
+The pipeline runs hourly via GitHub Actions. A typical run fetches around 50,000 raw configs, deduplicates them to roughly 10,000-15,000 candidates, live-tests all of them in about two minutes, and publishes the 100 fastest that demonstrably work.
 
 ### Why Live Testing Matters
 
@@ -41,7 +41,7 @@ The live-test stage covers VLESS, VMess, Trojan, Shadowsocks, and Hysteria2, inc
 ### Build and Run
 
 ```bash
-git clone --depth=1 https://github.com/Danialsamadi/v2go.git
+git clone --depth=1 https://github.com/azad-y/v2go.git
 cd v2go
 
 go build -o aggregator .
@@ -113,7 +113,7 @@ Note on encoding: `vmess.txt` is plain text; every other file in `Splitted-By-Pr
 ### Main subscription (recommended)
 
 ```
-https://raw.githubusercontent.com/Danialsamadi/v2go/main/AllConfigsSub.txt
+https://raw.githubusercontent.com/azad-y/v2go/main/AllConfigsSub.txt
 ```
 
 ### Country-specific subscriptions
@@ -121,25 +121,25 @@ https://raw.githubusercontent.com/Danialsamadi/v2go/main/AllConfigsSub.txt
 Replace `XX` with any two-letter country code (US, DE, GB, ...):
 
 ```
-https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Country/XX.txt
+https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Country/XX.txt
 ```
 
 ### Protocol-specific subscriptions
 
 ```
-https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Protocol/vless.txt
-https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Protocol/vmess.txt
-https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Protocol/ss.txt
-https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Protocol/trojan.txt
-https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Protocol/hy2.txt
-https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Protocol/cloudflare.txt
+https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Protocol/vless.txt
+https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Protocol/vmess.txt
+https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Protocol/ss.txt
+https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Protocol/trojan.txt
+https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Protocol/hy2.txt
+https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Protocol/cloudflare.txt
 ```
 
 ### Split subscriptions (500 configs each)
 
 ```
-https://raw.githubusercontent.com/Danialsamadi/v2go/main/Sub1.txt
-https://raw.githubusercontent.com/Danialsamadi/v2go/main/Sub2.txt
+https://raw.githubusercontent.com/azad-y/v2go/main/Sub1.txt
+https://raw.githubusercontent.com/azad-y/v2go/main/Sub2.txt
 ...
 ```
 
@@ -188,6 +188,7 @@ This project is licensed under the GNU General Public License v3.0. See the [LIC
 
 ## Acknowledgments
 
+- [Danialsamadi/v2go](https://github.com/Danialsamadi/v2go) — the project this repository is forked from
 - [Epodonios/v2ray-configs](https://github.com/Epodonios/v2ray-configs) — the original concept and Python implementation
 - [XTLS/Xray-core](https://github.com/XTLS/Xray-core) — the proxy core used for live testing
 - The V2Ray community for protocol specifications and documentation

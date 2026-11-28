@@ -37,3 +37,25 @@ func TestSanitizeNormalisesHysteria2(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestIdentityDistinguishesAccounts(t *testing.T) {
+	id := parseCoreIdentity
+	if id("vless://uuid@a.com:443#x", "vless") == id("vless://uuid@b.com:443#x", "vless") {
+		t.Error("same UUID on two servers counted as one")
+	}
+	if id("trojan://one@a.com:443", "trojan") == id("trojan://two@a.com:443", "trojan") {
+		t.Error("two passwords on one server counted as one")
+	}
+	if id("vless://uuid@A.com:443?type=ws#one", "vless") != id("vless://uuid@a.com:443#two", "vless") {
+		t.Error("renamed copy not recognised")
+	}
+	plain := "ss://aes-256-gcm:pw@1.2.3.4:8388#a"
+	for _, other := range []string{
+		"ss://" + base64.StdEncoding.EncodeToString([]byte("aes-256-gcm:pw")) + "@1.2.3.4:8388#b",
+		"ss://" + base64.StdEncoding.EncodeToString([]byte("aes-256-gcm:pw@1.2.3.4:8388")) + "#c",
+	} {
+		if id(plain, "ss") != id(other, "ss") {
+			t.Errorf("encodings differ: %q vs %q", id(plain, "ss"), id(other, "ss"))
+		}
+	}
+}

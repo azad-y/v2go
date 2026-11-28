@@ -18,6 +18,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -32,6 +33,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -136,8 +138,8 @@ var errVersionPrinted = errors.New("version printed")
 
 var fixedText = `#profile-title: base64:8J+GkyBHaXRodWIgfCBEYW5pYWwgU2FtYWRpIPCfkI0=
 #profile-update-interval: 1
-#support-url: https://github.com/Danialsamadi/v2go
-#profile-web-page-url: https://github.com/Danialsamadi/v2go
+#support-url: https://github.com/azad-y/v2go
+#profile-web-page-url: https://github.com/azad-y/v2go
 `
 
 var protocols = []string{"vmess", "vless", "trojan", "ss", "ssr", "hy2", "tuic", "warp://"}
@@ -290,12 +292,14 @@ func run(args []string) error {
 	if passedCount == 0 {
 		return fmt.Errorf("no configuration passed the live test; existing output files left unchanged")
 	}
+	// Fastest first, so the cap keeps the lowest-delay configs.
+	slices.SortStableFunc(working, func(a, b tester.Result) int { return cmp.Compare(a.DelayMs, b.DelayMs) })
 	if len(working) > maxOutputConfigs {
 		working = working[:maxOutputConfigs]
 	}
 	// Keep the streaming file consistent with every other generated output.
 	// liveTest writes a bounded interim list for interrupted runs; after a
-	// complete test, replace it with the first 100 passing configs in input order.
+	// complete test, replace it with the fastest ones.
 	liveLines := make([]string, 0, len(working))
 	for _, result := range working {
 		liveLines = append(liveLines, result.Link)
@@ -307,7 +311,7 @@ func run(args []string) error {
 	if err := os.WriteFile(liveOutputFile, []byte(liveContent), 0644); err != nil {
 		warnf("could not finalize %s: %v", liveOutputFile, err)
 	}
-	fmt.Printf("%d/%d configurations passed the live test; publishing %d (limit %d)\n", passedCount, len(candidates), len(working), maxOutputConfigs)
+	fmt.Printf("%d/%d configurations passed the live test; publishing the %d fastest (limit %d)\n", passedCount, len(candidates), len(working), maxOutputConfigs)
 
 	// Name and group by the country of the measured exit IP
 	filteredConfigs, configsByCountry := nameAndGroup(working)
@@ -820,31 +824,81 @@ func standardizeName(config string, protocol string, index int, country string) 
 	}
 }
 
-// parseCoreIdentity extracts the Protocol + Host + Port from a config line.
-// This allows us to find duplicates that have different names or parameters but point to the same server.
+// parseCoreIdentity returns protocol + credentials + host + port, so that only
+// copies of the same account on the same server count as duplicates, whatever
+// their names. Anything that cannot be parsed is identified by its full text.
 func parseCoreIdentity(config string, protocol string) string {
 	config = strings.TrimSpace(config)
 
-	switch protocol {
-	case "vless":
-		trimmed := strings.TrimPrefix(config, "vless://")
-		atIdx := strings.Index(trimmed, "@")
-		if atIdx < 0 {
+	if protocol == "ssr" {
+		// host:port:protocol:method:obfs:password/?names-and-params
+		decoded, err := decodeBase64([]byte(strings.TrimPrefix(config, "ssr://")))
+		if err != nil {
 			return config
 		}
-		uuid := trimmed[:atIdx]
-		if uuid != "" {
-			return "vless://" + uuid
-		}
-		return config
-
-	default:
-		host, port := getHostPort(config, protocol)
-		if host == "" {
-			return config // Fallback to full string if the config can't be parsed
-		}
-		return fmt.Sprintf("%s://%s:%s", protocol, host, port)
+		main, _, _ := strings.Cut(decoded, "/?")
+		return "ssr://" + main
 	}
+
+	host, port := getHostPort(config, protocol)
+	if host == "" {
+		return config
+	}
+	server := net.JoinHostPort(strings.ToLower(host), port)
+
+	var credentials string
+	switch protocol {
+	case "hy2":
+		// Deliberately without credentials: xray-core shares one Hysteria
+		// client per server address across instances, so testing two accounts
+		// on one address could pass a bad one on the good one's connection.
+	case "vmess":
+		decoded, err := decodeBase64([]byte(strings.TrimPrefix(config, "vmess://")))
+		if err != nil {
+			return config
+		}
+		var data struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal([]byte(decoded), &data) != nil {
+			return config
+		}
+		credentials = data.ID
+	case "ss":
+		// method:password, written plain, base64, or (legacy) with the
+		// whole link base64-encoded
+		body, _, _ := strings.Cut(strings.TrimPrefix(config, "ss://"), "#")
+		body, _, _ = strings.Cut(body, "?")
+		body = strings.TrimSuffix(body, "/")
+		if !strings.Contains(body, "@") {
+			decoded, err := decodeBase64([]byte(body))
+			if err != nil {
+				return config
+			}
+			body = string(decoded)
+		}
+		at := strings.LastIndex(body, "@")
+		if at < 0 {
+			return config
+		}
+		credentials = body[:at]
+		if plain, err := url.PathUnescape(credentials); err == nil {
+			credentials = plain
+		}
+		if decoded, err := decodeBase64([]byte(credentials)); err == nil && strings.Contains(decoded, ":") {
+			credentials = decoded
+		}
+	default:
+		u, err := url.Parse(config)
+		if err != nil {
+			return config
+		}
+		if u.User != nil {
+			credentials = u.User.String()
+		}
+	}
+
+	return protocol + "://" + credentials + "@" + server
 }
 
 // countryOfIP looks up an IP in the GeoLite2 database. Handles IPv4 and IPv6.
@@ -995,32 +1049,26 @@ func writeMainConfigFile(filename string, configs []string) error {
 func splitIntoFiles(base64Folder string, configs []string) error {
 	numFiles := (len(configs) + maxLinesPerFile - 1) / maxLinesPerFile
 
-	// Reverse configs so newest go into Sub1, Sub2, etc.
-	reversedConfigs := make([]string, len(configs))
-	for i, config := range configs {
-		reversedConfigs[len(configs)-1-i] = config
-	}
-
 	for i := 0; i < numFiles; i++ {
 		// Create custom header for this file
 		profileTitle := fmt.Sprintf("🆓 Git:DanialSamadi | Sub%d 🔥", i+1)
 		encodedTitle := base64.StdEncoding.EncodeToString([]byte(profileTitle))
 		customFixedText := fmt.Sprintf(`#profile-title: base64:%s
 #profile-update-interval: 1
-#support-url: https://github.com/Danialsamadi/v2go
-#profile-web-page-url: https://github.com/Danialsamadi/v2go
+#support-url: https://github.com/azad-y/v2go
+#profile-web-page-url: https://github.com/azad-y/v2go
 `, encodedTitle)
 
-		// Calculate slice bounds (using reversed configs)
+		// Input order is kept, so Sub1 holds the fastest configs
 		start := i * maxLinesPerFile
 		end := start + maxLinesPerFile
-		if end > len(reversedConfigs) {
-			end = len(reversedConfigs)
+		if end > len(configs) {
+			end = len(configs)
 		}
 
 		// Write regular file (in current directory)
 		filename := fmt.Sprintf("Sub%d.txt", i+1)
-		if err := writeSubFile(filename, customFixedText, reversedConfigs[start:end]); err != nil {
+		if err := writeSubFile(filename, customFixedText, configs[start:end]); err != nil {
 			return err
 		}
 
