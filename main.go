@@ -44,9 +44,9 @@ import (
 )
 
 const (
-	timeout         = 20 * time.Second
-	maxWorkers      = 10
-	maxLinesPerFile = 500
+	timeout          = 20 * time.Second
+	maxWorkers       = 10
+	maxLinesPerFile  = 500
 	maxOutputConfigs = 100
 
 	// Live-test stage: one embedded xray-core instance per config.
@@ -99,7 +99,7 @@ func parseFlags(args []string) (options, error) {
 
 	var (
 		showVersion = fs.Bool("version", false, "print version and exit")
-		inputFile   = fs.String("input", "",
+		inputFile  = fs.String("input", "",
 			"read configs from this `file` (plain list or base64 subscription)\ninstead of fetching the built-in sources")
 		concurrency = fs.Int("concurrency", envInt("V2GO_TEST_CONCURRENCY", testConcurrency),
 			"configs to test in parallel; above ~500 the network saturates and\nworking configs start reading as dead")
@@ -1133,7 +1133,7 @@ func liveTest(ctx context.Context, configs []string, opts options) []tester.Resu
 		fmt.Printf("Warning: could not open %s: %v\n", liveOutputFile, err)
 	} else {
 		defer f.Close()
-		fmt.Printf("Streaming up to %d working configs to %s as they are found\\n", maxOutputConfigs, liveOutputFile)
+		fmt.Printf("Streaming up to %d working configs to %s as they are found\n", maxOutputConfigs, liveOutputFile)
 		onPass = func(r tester.Result) {
 			liveMu.Lock()
 			defer liveMu.Unlock()
