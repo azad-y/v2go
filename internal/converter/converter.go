@@ -235,7 +235,8 @@ func parseSS(link string) (M, error) {
 
 	if i := strings.LastIndex(raw, "@"); i >= 0 {
 		userinfoPart := raw[:i]
-		serverPart := raw[i+1:]
+		// SIP002 allows a "/" between the port and the query
+		serverPart := strings.TrimSuffix(raw[i+1:], "/")
 
 		var userinfo string
 		if b, decErr := b64DecodeSafe(userinfoPart); decErr == nil {

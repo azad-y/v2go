@@ -59,3 +59,26 @@ func TestIdentityDistinguishesAccounts(t *testing.T) {
 		}
 	}
 }
+
+func TestRelabelShadowsocks(t *testing.T) {
+	vmess := base64.StdEncoding.EncodeToString([]byte(`{"add":"a.com","port":443,"id":"x"}`))
+	for in, want := range map[string]string{
+		"ss://uuid@a.com:443?encryption=none&type=ws#n": "vless://uuid@a.com:443?encryption=none&type=ws#n",
+		"ss://uuid@a.com:443/?type=tcp&encryption=none": "vless://uuid@a.com:443/?type=tcp&encryption=none",
+		"ss://" + vmess + "#name":                       "vmess://" + vmess,
+	} {
+		if got := sanitizeConfig(in); got != want {
+			t.Errorf("sanitizeConfig(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for _, real := range []string{
+		"ss://aes-256-gcm:pw@1.2.3.4:8388#a",
+		"ss://" + base64.StdEncoding.EncodeToString([]byte("aes-256-gcm:pw")) + "@1.2.3.4:8388?plugin=x",
+		"ss://" + base64.StdEncoding.EncodeToString([]byte("aes-256-gcm:pw@1.2.3.4:8388")),
+		"ss://password@a.com:443?security=tls",
+	} {
+		if got := sanitizeConfig(real); got != real {
+			t.Errorf("sanitizeConfig changed %q to %q", real, got)
+		}
+	}
+}

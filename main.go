@@ -557,7 +557,46 @@ func sanitizeConfig(config string) string {
 	if rest, ok := strings.CutPrefix(config, "hysteria2://"); ok {
 		config = "hy2://" + rest
 	}
-	return config
+	return relabelShadowsocks(config)
+}
+
+// relabelShadowsocks restores the real scheme of VLESS and VMess links that
+// sources publish as ss://. Real Shadowsocks links are returned unchanged.
+func relabelShadowsocks(config string) string {
+	rest, ok := strings.CutPrefix(config, "ss://")
+	if !ok {
+		return config
+	}
+	body, _, _ := strings.Cut(rest, "#")
+	main, query, _ := strings.Cut(body, "?")
+
+	if at := strings.LastIndex(main, "@"); at >= 0 {
+		// VLESS: a bare ID where Shadowsocks has method:password, together
+		// with the VLESS-only "encryption" parameter.
+		userinfo, err := url.PathUnescape(main[:at])
+		if err != nil || strings.Contains(userinfo, ":") {
+			return config
+		}
+		if decoded, err := decodeBase64([]byte(userinfo)); err == nil && strings.Contains(decoded, ":") {
+			return config
+		}
+		if params, _ := url.ParseQuery(query); !params.Has("encryption") {
+			return config
+		}
+		return "vless://" + rest
+	}
+
+	// VMess: the base64 body is the VMess JSON object
+	decoded, err := decodeBase64([]byte(main))
+	if err != nil {
+		return config
+	}
+	var data map[string]any
+	if json.Unmarshal([]byte(decoded), &data) != nil ||
+		data["add"] == nil || data["port"] == nil || data["id"] == nil {
+		return config
+	}
+	return "vmess://" + main
 }
 
 // isValidConfig checks whether a config has parameters that would crash V2Ray clients.
