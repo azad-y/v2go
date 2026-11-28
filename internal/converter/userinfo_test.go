@@ -25,3 +25,9 @@ func TestMissingUserinfoIsAnError(t *testing.T) {
 		}
 	}
 }
+
+func TestSSSlashAfterPort(t *testing.T) {
+	if _, err := ConvertLink("ss://aes-256-gcm:pw@1.2.3.4:8388/?plugin=x"); err != nil {
+		t.Fatal(err)
+	}
+}
