@@ -47,6 +47,7 @@ const (
 	timeout         = 20 * time.Second
 	maxWorkers      = 10
 	maxLinesPerFile = 500
+	maxOutputConfigs = 100
 
 	// Live-test stage: one embedded xray-core instance per config.
 	// Measured on 17,213 real configs (concurrency -> working found / wall clock):
@@ -283,7 +284,21 @@ func run(args []string) error {
 	// survive. Passing configs also report the IP they exit from, which is what
 	// the country tagging below is based on.
 	working := liveTest(ctx, candidates, opts)
-	fmt.Printf("%d/%d configurations passed the live test\n", len(working), len(candidates))
+	passedCount := len(working)
+	if len(working) > maxOutputConfigs {
+		working = working[:maxOutputConfigs]
+	}
+	// Keep the streaming file consistent with every other generated output.
+	// liveTest writes a bounded interim list for interrupted runs; after a
+	// complete test, replace it with the first 100 passing configs in input order.
+	liveLines := make([]string, 0, len(working))
+	for _, result := range working {
+		liveLines = append(liveLines, result.Link)
+	}
+	if err := os.WriteFile(liveOutputFile, []byte(strings.Join(liveLines, "\\n")+func() string { if len(liveLines)>0 { return "\\n" }; return "" }()), 0644); err != nil {
+		warnf("could not finalize %s: %v", liveOutputFile, err)
+	}
+	fmt.Printf("%d/%d configurations passed the live test; publishing %d (limit %d)\n", passedCount, len(candidates), len(working), maxOutputConfigs)
 
 	// Name and group by the country of the measured exit IP
 	filteredConfigs, configsByCountry := nameAndGroup(working)
@@ -1108,15 +1123,20 @@ func liveTest(ctx context.Context, configs []string, opts options) []tester.Resu
 	// run part-way (or a crash) still leaves everything found so far. Written
 	// unbuffered and unmodified, in the order they passed.
 	var liveMu sync.Mutex
+	streamed := 0
 	onPass := func(r tester.Result) {}
 	if f, err := os.Create(liveOutputFile); err != nil {
-		fmt.Printf("Warning: could not open %s: %v\n", liveOutputFile, err)
+		fmt.Printf("Warning: could not open %s: %v\\n", liveOutputFile, err)
 	} else {
 		defer f.Close()
-		fmt.Printf("Streaming working configs to %s as they are found\n", liveOutputFile)
+		fmt.Printf("Streaming up to %d working configs to %s as they are found\\n", maxOutputConfigs, liveOutputFile)
 		onPass = func(r tester.Result) {
 			liveMu.Lock()
 			defer liveMu.Unlock()
+			if streamed >= maxOutputConfigs {
+				return
+			}
+			streamed++
 			fmt.Fprintln(f, r.Link)
 		}
 	}
