@@ -76,6 +76,7 @@ type options struct {
 	inputFile   string
 	concurrency int
 	timeoutSec  int
+	deep        bool
 }
 
 // parseFlags reads args into options. Environment variables act as defaults so
@@ -107,6 +108,8 @@ func parseFlags(args []string) (options, error) {
 			"configs to test in parallel; above ~500 the network saturates and\nworking configs start reading as dead")
 		timeoutSec = fs.Int("timeout", envInt("V2GO_TEST_TIMEOUT", testTimeoutSec),
 			"seconds to wait for each config to prove it carries traffic")
+		deep = fs.Bool("deep", true,
+			"retest the best configs for 30s each: ping, jitter, loss and speed")
 	)
 
 	if err := fs.Parse(args); err != nil {
@@ -130,6 +133,7 @@ func parseFlags(args []string) (options, error) {
 		inputFile:   *inputFile,
 		concurrency: *concurrency,
 		timeoutSec:  *timeoutSec,
+		deep:        *deep,
 	}, nil
 }
 
@@ -142,7 +146,7 @@ var fixedText = `#profile-title: base64:8J+GkyB2Mmdv
 #profile-web-page-url: https://github.com/azad-y/v2go
 `
 
-var protocols = []string{"vmess", "vless", "trojan", "ss", "ssr", "hy2", "tuic", "warp://"}
+var protocols = []string{"vmess", "vless", "trojan", "ss", "ssr", "hy2", "tuic", "warp://", "wireguard"}
 
 var links = []string{
 	"https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt",
@@ -181,6 +185,10 @@ var dirLinks = []string{
 	"https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/BLACK_VLESS_RUS.txt",
 	"https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/BLACK_SS+All_RUS.txt",
 	"https://raw.githubusercontent.com/frank-vpl/servers/refs/heads/main/irbox",
+	// WireGuard (WARP)
+	"https://raw.githubusercontent.com/NiREvil/vless/main/sub/exclave-wg.txt",
+	"https://raw.githubusercontent.com/Daey886/warp-nodes/main/dist/nodes.txt",
+	"https://raw.githubusercontent.com/SaintBanana/Warp/main/output/raw.txt",
 }
 
 type Result struct {
@@ -269,7 +277,7 @@ func run(args []string) error {
 	// Filter for protocols
 	fmt.Println("Filtering configurations and removing duplicates...")
 	originalCount := len(allConfigs)
-	candidates := filterForProtocols(allConfigs, protocols)
+	candidates := filterForProtocols(allConfigs, testedProtocols())
 
 	fmt.Printf("Found %d unique valid configurations\n", len(candidates))
 	fmt.Printf("Removed %d duplicates\n", originalCount-len(candidates))
@@ -281,22 +289,51 @@ func run(args []string) error {
 	// the country tagging below is based on.
 	working := liveTest(ctx, candidates, opts)
 	passedCount := len(working)
-	passed := working
+	passed := slices.Clone(working)
 	// Stop before touching the published files: an empty result (network
 	// outage, every source down) must not replace the last good lists.
 	if passedCount == 0 {
 		printProtocolStats(os.Stdout, candidates, nil, nil)
 		return fmt.Errorf("no configuration passed the live test; existing output files left unchanged")
 	}
-	// Fastest first, so the cap keeps the lowest-delay configs.
-	slices.SortStableFunc(working, func(a, b tester.Result) int { return cmp.Compare(a.DelayMs, b.DelayMs) })
-	if len(working) > maxOutputConfigs {
-		working = working[:maxOutputConfigs]
+	// Record this run, unless it was cut short and says nothing about the rest.
+	servers, err := loadHistory(historyFile)
+	if err != nil {
+		warnf("starting a new %s: %v", historyFile, err)
+	}
+	if ctx.Err() == nil {
+		ok := make(map[string]bool, len(passed))
+		for _, r := range passed {
+			ok[r.Link] = true
+		}
+		servers.update(candidates, ok, time.Now())
+		if err := servers.save(historyFile); err != nil {
+			warnf("could not save %s: %v", historyFile, err)
+		}
+	}
+
+	var details []measured
+	if opts.deep && ctx.Err() == nil {
+		working, details = deepSelect(ctx, passed, servers)
+		if len(working) == 0 {
+			return fmt.Errorf("no configuration stayed stable; existing output files left unchanged")
+		}
+	} else {
+		// Without the deep test, rank by delay alone.
+		slices.SortStableFunc(working, func(a, b tester.Result) int { return cmp.Compare(a.DelayMs, b.DelayMs) })
+		working = selectByQuota(working, maxOutputConfigs)
 	}
 	printProtocolStats(os.Stdout, candidates, passed, working)
+
+	if report, err := os.Create(reportFile); err != nil {
+		warnf("could not write %s: %v", reportFile, err)
+	} else {
+		writeReport(report, details, time.Now())
+		report.Close()
+	}
 	// Keep the streaming file consistent with every other generated output.
 	// liveTest writes a bounded interim list for interrupted runs; after a
-	// complete test, replace it with the fastest ones.
+	// complete test, replace it with the published ones.
 	liveLines := make([]string, 0, len(working))
 	for _, result := range working {
 		liveLines = append(liveLines, result.Link)
@@ -308,7 +345,7 @@ func run(args []string) error {
 	if err := os.WriteFile(liveOutputFile, []byte(liveContent), 0644); err != nil {
 		warnf("could not finalize %s: %v", liveOutputFile, err)
 	}
-	fmt.Printf("%d/%d configurations passed the live test; publishing the %d fastest (limit %d)\n", passedCount, len(candidates), len(working), maxOutputConfigs)
+	fmt.Printf("%d/%d configurations passed the live test; publishing the %d best (limit %d)\n", passedCount, len(candidates), len(working), maxOutputConfigs)
 
 	// Name and group by the country of the measured exit IP
 	filteredConfigs, configsByCountry := nameAndGroup(working)
@@ -557,6 +594,9 @@ func sanitizeConfig(config string) string {
 	if rest, ok := strings.CutPrefix(config, "hysteria2://"); ok {
 		config = "hy2://" + rest
 	}
+	if rest, ok := strings.CutPrefix(config, "wg://"); ok {
+		config = "wireguard://" + rest
+	}
 	return relabelShadowsocks(config)
 }
 
@@ -695,9 +735,10 @@ func filterForProtocols(data []string, protocols []string) []string {
 
 				// Life Guard: Port Checker (TCP Connectivity Test)
 				host, port := getHostPort(line, currentProtocol)
-				// Hysteria2 runs over UDP (QUIC), so a TCP dial would reject
-				// working servers; the live test alone decides for those.
-				if currentProtocol != "hy2" && !checkPort(host, port) {
+				// Hysteria2 and WireGuard run over UDP, so a TCP dial would
+				// reject working servers; the live test alone decides.
+				udp := currentProtocol == "hy2" || currentProtocol == "wireguard"
+				if !udp && !checkPort(host, port) {
 					continue
 				}
 
@@ -782,13 +823,12 @@ func standardizeName(config string, protocol string, index int, country string) 
 	flag := getFlag(country)
 	countryDisplay := ""
 	if country != "" {
-		if flag != "" {
-			countryDisplay = flag + " " + country + " | "
-		} else {
-			countryDisplay = country + " | "
-		}
+		countryDisplay = country + " | "
 	}
 	newName := fmt.Sprintf("v2go | %s%s | %d", countryDisplay, strings.ToUpper(protocol), index)
+	if flag != "" {
+		newName = flag + " " + newName
+	}
 
 	switch protocol {
 	case "vmess":

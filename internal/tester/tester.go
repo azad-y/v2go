@@ -104,10 +104,12 @@ func TestAll(ctx context.Context, links []string, testURL string, timeoutSec, co
 	return results
 }
 
-func testOne(ctx context.Context, link, testURL string, timeout time.Duration) (int, string) {
+// newClient starts an in-memory xray instance for link and returns an HTTP
+// client whose connections go through it. The caller must call closeFn.
+func newClient(link string, timeout time.Duration) (client *http.Client, closeFn func(), err error) {
 	outbound, err := converter.ConvertLink(link)
 	if err != nil {
-		return -1, ""
+		return nil, nil, err
 	}
 
 	fullConfig := converter.M{
@@ -120,22 +122,21 @@ func testOne(ctx context.Context, link, testURL string, timeout time.Duration) (
 
 	jsonBytes, err := json.Marshal(fullConfig)
 	if err != nil {
-		return -1, ""
+		return nil, nil, err
 	}
 
 	cfg, err := xserial.LoadJSONConfig(bytes.NewReader(jsonBytes))
 	if err != nil {
-		return -1, ""
+		return nil, nil, err
 	}
 
 	instance, err := xcore.New(cfg)
 	if err != nil {
-		return -1, ""
+		return nil, nil, err
 	}
 	if err := instance.Start(); err != nil {
-		return -1, ""
+		return nil, nil, err
 	}
-	defer instance.Close()
 
 	dialer := func(dialCtx context.Context, network, addr string) (net.Conn, error) {
 		host, portStr, err := net.SplitHostPort(addr)
@@ -150,7 +151,7 @@ func testOne(ctx context.Context, link, testURL string, timeout time.Duration) (
 		return xcore.Dial(dialCtx, instance, dest)
 	}
 
-	client := &http.Client{
+	client = &http.Client{
 		Transport: &http.Transport{
 			DialContext:       dialer,
 			DisableKeepAlives: true,
@@ -160,29 +161,57 @@ func testOne(ctx context.Context, link, testURL string, timeout time.Duration) (
 			return http.ErrUseLastResponse
 		},
 	}
+	return client, func() { instance.Close() }, nil
+}
+
+func testOne(ctx context.Context, link, testURL string, timeout time.Duration) (int, string) {
+	client, closeFn, err := newClient(link, timeout)
+	if err != nil {
+		return -1, ""
+	}
+	defer closeFn()
 
 	// Derived from ctx so a cancel aborts tests in flight instead of letting
 	// each run out its full timeout. Results already verified are kept; an
 	// aborted test had verified nothing.
-	reqCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(reqCtx, "GET", testURL, nil)
-	if err != nil {
+	delay, ok := probe(ctx, client, testURL, timeout)
+	if !ok {
 		return -1, ""
 	}
+	return delay, fetchExitIP(ctx, client)
+}
 
-	start := time.Now()
-	resp, err := client.Do(req)
-	if err != nil {
-		return -1, ""
-	}
-	defer resp.Body.Close()
+// DeepTest measures each link over cfg.Duration and returns one Metrics per
+// link, in input order. A link that cannot be started reports total loss.
+func DeepTest(ctx context.Context, links []string, cfg DeepConfig, concurrent int) []Metrics {
+	out := make([]Metrics, len(links))
+	sem := make(chan struct{}, concurrent)
+	var wg sync.WaitGroup
+	for i, link := range links {
+		out[i] = Metrics{Loss: 1}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			defer func() { _ = recover() }()
 
-	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNoContent {
-		return int(time.Since(start).Milliseconds()), fetchExitIP(ctx, client)
+			client, closeFn, err := newClient(link, cfg.Timeout)
+			if err != nil {
+				return
+			}
+			defer closeFn()
+			out[i] = measure(ctx, client, cfg)
+		}()
 	}
-	return -1, ""
+	wg.Wait()
+	return out
 }
 
 // fetchExitIP asks, through the already-running proxy, which address the
