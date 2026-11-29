@@ -21,6 +21,7 @@ var protocolPrefixes = []struct {
 	{"trojan://", "trojan"},
 	{"hysteria2://", "hysteria2"},
 	{"hy2://", "hysteria2"},
+	{"wireguard://", "wireguard"},
 }
 
 // validURLHost reports whether h can be used as the host of a URL. Checked by
@@ -54,6 +55,8 @@ func ConvertLink(link string) (M, error) {
 		return parseTrojan(link)
 	case "hysteria2":
 		return parseHysteria2(link)
+	case "wireguard":
+		return parseWireGuard(link)
 	default:
 		return nil, fmt.Errorf("unsupported protocol")
 	}

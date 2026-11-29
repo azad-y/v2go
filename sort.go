@@ -24,7 +24,7 @@ import (
 	"strings"
 )
 
-var sortProtocols = []string{"vmess", "vless", "trojan", "ss", "ssr", "hy2", "tuic", "warp"}
+var sortProtocols = []string{"vmess", "vless", "trojan", "ss", "ssr", "hy2", "tuic", "warp", "wireguard"}
 
 // sortConfigs splits the already-deduplicated config list into per-protocol
 // files. vmess stays plain text; every other protocol file is base64-encoded

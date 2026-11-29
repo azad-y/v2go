@@ -13,7 +13,7 @@ Every configuration passes through a four-stage pipeline:
 3. **Live test** — Each surviving config is converted into an outbound-only Xray configuration and run in an embedded [Xray-core](https://github.com/XTLS/Xray-core) instance in memory. An HTTP request to a 204 test endpoint is made through the proxy. Only configs that successfully pass real traffic are kept. No external binaries, no subprocesses, no open ports.
 4. **Publish** — The 100 fastest working configs are kept, ordered by measured delay, renamed to a consistent format (`v2go | DE | VLESS | 1`), tagged by GeoIP country, and written into the subscription files listed below. Configs whose server address is a Cloudflare IP are additionally collected into a dedicated file.
 
-The pipeline runs via GitHub Actions once a day (00:00 UTC), on every push to `main`, and on demand. A typical run fetches around 70,000 raw configs, screens them to roughly 10,000 candidates, live-tests all of them in under a minute, and publishes the 100 fastest that demonstrably work.
+The pipeline runs via GitHub Actions once a day (00:00 UTC), on every push to `main`, and on demand. A typical run fetches around 70,000 raw configs, screens them to roughly 10,000 candidates, live-tests all of them in under a minute, and retests the best of those that work, and publishes up to 100.
 
 ### Why Live Testing Matters
 
@@ -26,10 +26,17 @@ A TCP port check only proves that something answers on the server's port; it say
 - Trojan
 - Shadowsocks (SS)
 - Hysteria2 (HY2)
+- WireGuard (WARP)
 - TUIC
 - ShadowsocksR (SSR)
 
 The live-test stage covers VLESS, VMess, Trojan, Shadowsocks, and Hysteria2, including TLS, REALITY, WebSocket, and gRPC transports.
+
+## Deep Test and Selection
+
+The best working configs (twice each protocol's share) are retested for 30 seconds: a ping every 3 seconds and three downloads of 1 MB. Configs losing more than 30% of pings are dropped. The rest are scored on loss, ping, jitter, speed, speed variation and how reliably they worked in earlier runs (`history.json`). Measurements are listed in `TEST_REPORT.md`.
+
+Published shares: VLESS 40%, WireGuard 25%, Shadowsocks 15%, Trojan 10%, Hysteria2 10%. Unfilled places go to VLESS first. VMess is no longer tested or published. All measurements are taken from the machine running the test, so results on another network can differ. Use `-deep=false` to skip the deep test.
 
 ## Quick Start
 
