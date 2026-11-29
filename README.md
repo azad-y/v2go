@@ -1,201 +1,190 @@
 [![GPLv3 license](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.html) [![Update Configs](https://github.com/azad-y/v2go/actions/workflows/update-configs.yml/badge.svg)](https://github.com/azad-y/v2go/actions/workflows/update-configs.yml) ![Go Version](https://img.shields.io/badge/Go-1.26+-blue.svg) ![GitHub Stars](https://img.shields.io/github/stars/azad-y/v2go?style=flat&logo=github&color=yellow) ![Last Commit](https://img.shields.io/github/last-commit/azad-y/v2go?style=flat&logo=github&color=green)
 
-# v2go — V2Ray Config Aggregator and Live Tester
+<div dir="rtl">
 
-A high-performance Go rewrite of [Epodonios/v2ray-configs](https://github.com/Epodonios/v2ray-configs). v2go collects V2Ray configurations from public subscription sources, verifies that each one actually carries traffic through an embedded Xray-core instance, and publishes only the working configs as subscription files.
+# v2go — جمع‌آوری و تست زندهٔ کانفیگ‌ها
 
-## How It Works
+v2go کانفیگ‌ها را از منابع عمومی جمع می‌کند، هر کدام را با عبور دادن ترافیک واقعی از هستهٔ داخلی Xray آزمایش می‌کند و فقط کانفیگ‌های سالم را به‌صورت لینک اشتراک منتشر می‌کند.
 
-Every configuration passes through a four-stage pipeline:
+## لینک اشتراک
 
-1. **Fetch** — More than 30 public subscription sources are downloaded concurrently (base64 and plain-text formats).
-2. **Screen** — A fast TCP connectivity check filters out unreachable servers, invalid parameters that crash clients are rejected, and identity-based deduplication (protocol, credentials, host, port) removes duplicates even when names differ.
-3. **Live test** — Each surviving config is converted into an outbound-only Xray configuration and run in an embedded [Xray-core](https://github.com/XTLS/Xray-core) instance in memory. An HTTP request to a 204 test endpoint is made through the proxy. Only configs that successfully pass real traffic are kept. No external binaries, no subprocesses, no open ports.
-4. **Publish** — The 100 fastest working configs are kept, ordered by measured delay, renamed to a consistent format (`v2go | DE | VLESS | 1`), tagged by GeoIP country, and written into the subscription files listed below. Configs whose server address is a Cloudflare IP are additionally collected into a dedicated file.
+لینک اصلی (پیشنهادی، حداکثر ۱۰۰ کانفیگ):
 
-The pipeline runs via GitHub Actions once a day (00:00 UTC), on every push to `main`, and on demand. A typical run fetches around 70,000 raw configs, screens them to roughly 10,000 candidates, live-tests all of them in under a minute, and retests the best of those that work, and publishes up to 100.
-
-### Why Live Testing Matters
-
-A TCP port check only proves that something answers on the server's port; it says nothing about whether the proxy behind it works. Testing through a real Xray instance eliminates dead configs that would otherwise pass a port scan, so subscription lists contain only servers that carried actual traffic at test time.
-
-## Supported Protocols
-
-- VLESS (primary)
-- VMess
-- Trojan
-- Shadowsocks (SS)
-- Hysteria2 (HY2)
-- WireGuard (WARP)
-- TUIC
-- ShadowsocksR (SSR)
-
-The live-test stage covers VLESS, VMess, Trojan, Shadowsocks, and Hysteria2, including TLS, REALITY, WebSocket, and gRPC transports.
-
-## Deep Test and Selection
-
-The best working configs (twice each protocol's share) are retested for 30 seconds: a ping every 3 seconds and three downloads of 1 MB. Configs losing more than 30% of pings are dropped. The rest are scored on loss, ping, jitter, speed, speed variation and how reliably they worked in earlier runs (`history.json`). Measurements are listed in `TEST_REPORT.md`.
-
-Published shares: VLESS 40%, WireGuard 25%, Shadowsocks 15%, Trojan 10%, Hysteria2 10%. Unfilled places go to VLESS first. VMess is no longer tested or published. All measurements are taken from the machine running the test, so results on another network can differ. Use `-deep=false` to skip the deep test.
-
-## Quick Start
-
-### Prerequisites
-
-- Go 1.26 or higher
-- Git
-
-### Build and Run
-
-```bash
-git clone --depth=1 https://github.com/azad-y/v2go.git
-cd v2go
-
-go build -o aggregator .
-
-ulimit -n 65535
-./aggregator
-```
-
-The GeoIP database is downloaded automatically on first run.
-
-### Scanning your own list
-
-Test results depend on where you run from. A config that works from a datacenter
-in the United States may be unreachable from a restrictive ISP, and a config that
-CI discards may work perfectly from your network. To test your own list from your
-own connection:
-
-```bash
-./aggregator -input my-configs.txt
-```
-
-The file may be either a plain list of share links, one per line, or a
-base64-encoded subscription. Everything else in the pipeline is unchanged, so the
-usual output files are produced from your list.
-
-Working configs are streamed to `working-live.txt` the moment they pass, before
-the run completes. Stopping the run part-way — or a crash — therefore still
-leaves every config verified up to that point, unmodified and with its original
-name. This happens on every run, including the automated one.
-
-### Configuration
-
-The live-test stage can be tuned through environment variables:
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `V2GO_TEST_CONCURRENCY` | 500 | Number of configs tested in parallel. Values above ~500 saturate the network and produce worse results, not faster ones. |
-| `V2GO_TEST_TIMEOUT` | 5 | Per-config test timeout in seconds. |
-
-### Tests
-
-```bash
-go test ./...
-```
-
-## Output Structure
-
-```
-v2go/
-├── AllConfigsSub.txt              # All working configs (plain text)
-├── Sub1.txt ... SubN.txt          # Split into 500-config chunks
-├── Base64/                        # Base64-encoded variants of the Sub files
-├── Splitted-By-Protocol/          # Organized by protocol
-│   ├── vless.txt
-│   ├── vmess.txt
-│   ├── ss.txt
-│   ├── trojan.txt
-│   ├── hy2.txt
-│   ├── tuic.txt
-│   └── cloudflare.txt             # Configs behind Cloudflare IPs (any protocol)
-├── Splitted-By-Country/           # Organized by GeoIP location (US.txt, DE.txt, ...)
-└── working-live.txt               # Working configs, written as they pass (see below)
-```
-
-Note on encoding: `vmess.txt` is plain text; every other file in `Splitted-By-Protocol/` is base64-encoded.
-
-## Subscription Links
-
-### Main subscription (recommended)
+<div dir="ltr">
 
 ```
 https://raw.githubusercontent.com/azad-y/v2go/main/AllConfigsSub.txt
 ```
 
-### Country-specific subscriptions
+</div>
 
-Replace `XX` with any two-letter country code (US, DE, GB, ...):
+بر اساس پروتکل:
 
-```
-https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Country/XX.txt
-```
-
-### Protocol-specific subscriptions
+<div dir="ltr">
 
 ```
 https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Protocol/vless.txt
-https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Protocol/vmess.txt
+https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Protocol/wireguard.txt
 https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Protocol/ss.txt
 https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Protocol/trojan.txt
 https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Protocol/hy2.txt
 https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Protocol/cloudflare.txt
 ```
 
-### Split subscriptions (500 configs each)
+</div>
+
+بر اساس کشور (به‌جای `XX` کد دوحرفی کشور را بگذارید، مثل `US` یا `DE`):
+
+<div dir="ltr">
 
 ```
-https://raw.githubusercontent.com/azad-y/v2go/main/Sub1.txt
-https://raw.githubusercontent.com/azad-y/v2go/main/Sub2.txt
-...
+https://raw.githubusercontent.com/azad-y/v2go/main/Splitted-By-Country/XX.txt
 ```
 
-Higher-numbered files exist when enough working configs are available; files from earlier runs are replaced on every successful run.
+</div>
 
-## Compatible Clients
+فایل کشور فقط وقتی وجود دارد که در آخرین اجرا کانفیگی از آن کشور منتشر شده باشد.
 
-| Platform | Clients |
-|----------|---------|
-| Android | v2rayNG (recommended), Clash for Android |
-| iOS | Streisand, Shadowrocket, Fair VPN |
-| Windows / Linux | Hiddify Next (recommended), Nekoray, v2rayN, Clash Verge |
-| macOS | V2rayU, ClashX |
+### روش استفاده
 
-### Usage
+1. یکی از لینک‌های بالا را کپی کنید.
+2. در بخش اشتراک (Subscription) برنامهٔ خود آن را اضافه کنید.
+3. اشتراک را مرتب به‌روزرسانی کنید. فهرست‌ها روزی یک بار تازه می‌شوند.
 
-1. Copy one of the subscription links above.
-2. Open your client's subscription settings and paste the link.
-3. Update the subscription regularly; the lists are refreshed daily.
+### برنامه‌های سازگار
 
-## Architecture
+| سیستم | برنامه |
+|---|---|
+| اندروید | v2rayNG، Hiddify |
+| iOS | Streisand، Shadowrocket |
+| ویندوز و لینوکس | Hiddify، v2rayN، Nekoray |
+| macOS | V2rayU |
 
-| Component | Purpose |
-|-----------|---------|
-| `main.go` | Pipeline orchestration: fetch, screen, deduplicate, rename, GeoIP tagging, output |
-| `internal/converter` | Converts share links (`vless://`, `vmess://`, `ss://`, `trojan://`, `hysteria2://`) into Xray outbound JSON, including TLS, REALITY, and transport settings |
-| `internal/tester` | Runs each config in an embedded in-memory Xray-core instance and probes a 204 endpoint through it |
-| `cloudflare.go` | Matches server IPs against Cloudflare CIDR ranges and writes `cloudflare.txt` |
-| `sort.go` | Splits the working set into per-protocol files |
-| `.github/workflows/update-configs.yml` | Scheduled automated pipeline runs |
+پشتیبانی از Hysteria2 و WireGuard در همهٔ برنامه‌ها یکسان نیست.
 
-### Design Notes
+## روش کار
 
-- Xray-core is embedded as a Go library. Testing a config requires no subprocess, no temporary files, and no listening ports; cleanup is a single in-memory close.
-- Live-test concurrency defaults to 500. Measurements on real config sets showed accuracy degrades above that point: network saturation causes working configs to time out and be reported dead.
-- Per-config CPU cost is approximately 40 microseconds; the test stage is bounded almost entirely by network round-trips.
-- CI uses shallow and blob-filtered checkouts. Because generated output is committed on every run, repository history is large; partial clones keep workflow runs to a few minutes.
+1. **دریافت:** بیش از ۳۰ منبع عمومی هم‌زمان دانلود می‌شوند.
+2. **غربال:** سرورهای غیرقابل‌دسترس با تست TCP کنار می‌روند (Hysteria2 و WireGuard روی UDP هستند و این مرحله را ندارند). پارامترهای خراب رد می‌شوند و تکراری‌ها بر اساس پروتکل، مشخصات کاربر، آدرس و پورت حذف می‌شوند.
+3. **تست زنده (Real delay):** هر کانفیگ در Xray-core داخل حافظه اجرا می‌شود و یک درخواست واقعی از آن عبور می‌کند.
+4. **تست عمیق:** بهترین‌ها (دو برابر سهم هر پروتکل) حدود ۳۰ ثانیه دوباره آزمایش می‌شوند: هر ۳ ثانیه یک پینگ، و سه دانلود یک مگابایتی. کانفیگی که بیش از ۳۰٪ پینگ‌ها را از دست بدهد حذف می‌شود.
+5. **امتیازدهی:** بر اساس قطعی، پینگ، نوسان پینگ، سرعت دانلود، نوسان سرعت و سابقهٔ سالم بودن در اجراهای قبلی (`history.json`).
+6. **انتشار:** حداکثر ۱۰۰ کانفیگ، به ترتیب امتیاز، با نامی مثل `🇺🇸 v2go | US | VLESS | 1`. کشور بر اساس آدرس خروجی واقعی تعیین می‌شود.
 
-## Contributing
+اندازه‌گیری‌های هر اجرا در [TEST_REPORT.md](TEST_REPORT.md) است.
 
-Contributions are welcome. Please open an issue first for major changes.
+### سهم هر پروتکل
 
-## License
+| پروتکل | سهم |
+|---|---|
+| VLESS | ۴۰٪ |
+| WireGuard (WARP) | ۲۵٪ |
+| Shadowsocks | ۱۵٪ |
+| Trojan | ۱۰٪ |
+| Hysteria2 | ۱۰٪ |
 
-This project is licensed under the GNU General Public License v3.0. See the [LICENSE](LICENSE) file for details.
+اگر پروتکلی کانفیگ سالم کافی نداشته باشد، جای خالی اول به VLESS می‌رسد. VMess، SSR و TUIC تست و منتشر نمی‌شوند.
 
-## Acknowledgments
+> **توجه:** همهٔ تست‌ها از دستگاهی انجام می‌شود که برنامه روی آن اجرا شده (در حالت خودکار، سرور GitHub). نتیجه روی اینترنت شما می‌تواند متفاوت باشد.
 
-- [Danialsamadi/v2go](https://github.com/Danialsamadi/v2go) — the project this repository is forked from
-- [Epodonios/v2ray-configs](https://github.com/Epodonios/v2ray-configs) — the original concept and Python implementation
-- [XTLS/Xray-core](https://github.com/XTLS/Xray-core) — the proxy core used for live testing
-- The V2Ray community for protocol specifications and documentation
+### زمان‌بندی
+
+برنامه با GitHub Actions روزی یک بار (ساعت ۰۰:۰۰ UTC)، با هر push به `main` و به‌صورت دستی اجرا می‌شود. GitHub گاهی اجرای زمان‌بندی‌شده را با تأخیر انجام می‌دهد.
+
+## اجرا روی دستگاه خودتان
+
+پیش‌نیازها: Go نسخهٔ 1.26 یا بالاتر، و Git.
+
+<div dir="ltr">
+
+```bash
+git clone --depth=1 https://github.com/azad-y/v2go.git
+cd v2go
+go build -o aggregator .
+ulimit -n 65535
+./aggregator
+```
+
+</div>
+
+پایگاه دادهٔ GeoIP در صورت نبود، خودکار دانلود می‌شود.
+
+### تست فهرست خودتان
+
+برای آزمایش از شبکهٔ خودتان، فایلی شامل لینک‌ها (هر خط یک لینک، یا اشتراک base64) بدهید:
+
+<div dir="ltr">
+
+```bash
+./aggregator -input my-configs.txt
+```
+
+</div>
+
+کانفیگ‌های سالم تست اول همان لحظه در `working-live.txt` نوشته می‌شوند. این دستور فایل‌های خروجی پوشهٔ جاری را بازنویسی می‌کند.
+
+### تنظیمات
+
+| گزینه | متغیر محیطی | پیش‌فرض | توضیح |
+|---|---|---|---|
+| `-concurrency` | `V2GO_TEST_CONCURRENCY` | 500 | تعداد تست هم‌زمان. بالاتر از ۵۰۰ نتیجه را بدتر می‌کند. |
+| `-timeout` | `V2GO_TEST_TIMEOUT` | 5 | مهلت هر تست به ثانیه |
+| `-deep=false` | ندارد | روشن | رد کردن تست عمیق (مصرف اینترنت کمتر) |
+
+### تست‌های کد
+
+<div dir="ltr">
+
+```bash
+go test ./...
+```
+
+</div>
+
+در بخش Actions با اجرای دستی workflow به نام Test، کل برنامه آزمایشی اجرا می‌شود و چیزی commit نمی‌شود.
+
+## فایل‌های خروجی
+
+<div dir="ltr">
+
+```
+AllConfigsSub.txt        همهٔ کانفیگ‌های منتشرشده (متن ساده)
+Sub1.txt                 همان فهرست با سرتیتر جداگانه
+Base64/                  نسخهٔ base64 فایل‌های Sub
+Splitted-By-Protocol/    به تفکیک پروتکل (base64)
+Splitted-By-Country/     به تفکیک کشور
+TEST_REPORT.md           گزارش تست
+history.json             سابقهٔ سالم بودن سرورها
+UPDATE_SUMMARY.md        خلاصهٔ آخرین اجرا
+```
+
+</div>
+
+## ساختار کد
+
+| بخش | کار |
+|---|---|
+| `main.go` | اجرای مراحل: دریافت، غربال، حذف تکراری، نام‌گذاری و خروجی |
+| `internal/converter` | تبدیل لینک‌ها به تنظیمات Xray |
+| `internal/tester` | تست زنده و تست عمیق |
+| `select.go`، `history.go`، `deep.go` | امتیازدهی، سهم‌بندی، سابقه و گزارش |
+| `cloudflare.go`، `sort.go` | فایل‌های تفکیکی |
+| `.github/workflows/` | تست و انتشار خودکار |
+
+## مشارکت
+
+مشارکت پذیرفته می‌شود. برای تغییرات بزرگ اول یک Issue باز کنید.
+
+## مجوز
+
+این پروژه تحت مجوز GNU GPL نسخهٔ 3.0 است. فایل [LICENSE](LICENSE) را ببینید.
+
+## قدردانی
+
+- [Danialsamadi/v2go](https://github.com/Danialsamadi/v2go) — پروژه‌ای که این مخزن از آن منشعب شده است
+- [Epodonios/v2ray-configs](https://github.com/Epodonios/v2ray-configs) — ایده و پیاده‌سازی اولیه
+- [XTLS/Xray-core](https://github.com/XTLS/Xray-core) — هستهٔ پروکسی برای تست
+- [NiREvil/vless](https://github.com/NiREvil/vless)، [Daey886/warp-nodes](https://github.com/Daey886/warp-nodes)، [SaintBanana/Warp](https://github.com/SaintBanana/Warp) — منابع WireGuard
+- جامعهٔ V2Ray برای مستندات پروتکل‌ها
+
+</div>
