@@ -1,0 +1,2 @@
+hy2://0abd5d38-fdf1-11ed-bade-f23c91369f2d@6adcf357-tmm5c0-txkkcl-1fli7.sg7.hyhuawei.com:443?insecure=1&sni=6adcf357-tmm5c0-txkkcl-1fli7.sg7.hyhuawei.com#%F0%9F%87%B8%F0%9F%87%AC%20v2go%20%7C%20SG%20%7C%20HY2%20%7C%2096
+hy2://a305ac08-d136-11ee-b6db-f23c91cfbbc9@1c24010a-tmm5c0-tujecz-1qkeg.sg7.hyhuawei.com:443?insecure=1&sni=1c24010a-tmm5c0-tujecz-1qkeg.sg7.hyhuawei.com#%F0%9F%87%B8%F0%9F%87%AC%20v2go%20%7C%20SG%20%7C%20HY2%20%7C%2097

@@ -1,0 +1,1 @@
+vless://b792e0ce-39c4-4d50-b83f-9080139bf3e0@185.18.250.2:443?fp=firefox&host=worker3.najefe48575.workers.dev&path=%2FZSwEHuFy9lC7zgDp&security=tls&sni=worker3.najefe48575.workers.dev&type=ws#%F0%9F%87%A8%F0%9F%87%AD%20v2go%20%7C%20CH%20%7C%20VLESS%20%7C%2085
