@@ -1,5 +1,5 @@
 # V2Ray Config Update Summary
-Generated on: 2026-12-01 12:51:52 UTC
+Generated on: 2026-12-12 12:53:18 UTC
 
 ## Configuration Statistics
 - Total unique configurations: 100
@@ -15,8 +15,8 @@ Generated on: 2026-12-01 12:51:52 UTC
   - wireguard: 25 configs
 
 ## Performance
-- Processing time: 351.95 seconds
-- Duplicate removal: 99.9% reduction (from 79206 to 100)
+- Processing time: 331.38 seconds
+- Duplicate removal: 99.9% reduction (from 79385 to 100)
 
 ## ✅ All Sources Successful
 All configured sources were reached successfully.
