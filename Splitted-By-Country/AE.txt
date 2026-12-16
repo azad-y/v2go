@@ -1,3 +1,4 @@
-vless://400a9bd2-6399-46c6-9f53-8cb8ffb2ba81@31.58.182.10:443?encryption=none&fp=&pbk=m0IFq-dqKgxqezj9LVq_lgr3rhL_2BIZHM4C7Jybmwc&security=reality&serviceName=grpc&sid=011cbb7196964a86&sni=31-58-182-10.sslip.io&type=grpc#%F0%9F%87%A6%F0%9F%87%AA%20v2go%20%7C%20AE%20%7C%20VLESS%20%7C%2067
-hy2://cf4bb54a-7b88-4edf-962b-8068c7ecfffa@217.60.94.247:443/?sni=dc1.evilnet.lat#%F0%9F%87%A6%F0%9F%87%AA%20v2go%20%7C%20AE%20%7C%20HY2%20%7C%2074
-hy2://cf4bb54a-7b88-4edf-962b-8068c7ecfffa@dc1.evilnet.lat:443#%F0%9F%87%A6%F0%9F%87%AA%20v2go%20%7C%20AE%20%7C%20HY2%20%7C%2076
+vless://bd433ebf-41a3-44e1-98d7-4d5006b93def@31.59.159.21:443?flow=xtls-rprx-vision&fp=chrome&pbk=DoZSKLwNQjogQMlE7oEEuB8TqpNa-umXzG-2Q6dTTEY&security=reality&sid=4fa44664f6a566d3&sni=plk.milas.click&type=tcp#%F0%9F%87%A6%F0%9F%87%AA%20v2go%20%7C%20AE%20%7C%20VLESS%20%7C%2082
+vless://bd433ebf-41a3-44e1-98d7-4d5006b93def@31.59.159.27:443?flow=xtls-rprx-vision&fp=chrome&pbk=DoZSKLwNQjogQMlE7oEEuB8TqpNa-umXzG-2Q6dTTEY&security=reality&sid=4fa44664f6a566d3&sni=plk.milas.click&type=tcp#%F0%9F%87%A6%F0%9F%87%AA%20v2go%20%7C%20AE%20%7C%20VLESS%20%7C%2083
+hy2://cf4bb54a-7b88-4edf-962b-8068c7ecfffa@31.58.118.183:443?insecure=1&sni=dc1.evilnet.lat#%F0%9F%87%A6%F0%9F%87%AA%20v2go%20%7C%20AE%20%7C%20HY2%20%7C%2096
+hy2://cf4bb54a-7b88-4edf-962b-8068c7ecfffa@217.60.94.247:443?sni=dc1.evilnet.lat#%F0%9F%87%A6%F0%9F%87%AA%20v2go%20%7C%20AE%20%7C%20HY2%20%7C%2098
