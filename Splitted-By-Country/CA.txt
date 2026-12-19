@@ -1,1 +1,0 @@
-vless://54e63e71-e69e-4955-ad51-20b8dcb23587@66.70.179.198:2053?security=reality&type=tcp&packetEncoding=xudp&sni=www.google.com&fp=chrome&sid=d9706edfd06bbdd1&pbk=M4KMy1H25lBtgDaONRFg-p9bdDieF8a_8EruTljF5yU&encryption=none#%F0%9F%87%A8%F0%9F%87%A6%20v2go%20%7C%20CA%20%7C%20VLESS%20%7C%2051

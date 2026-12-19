@@ -1,1 +1,0 @@
-trojan://UX82473651@185.14.47.138:443?security=tls&insecure=0&headerType=none&type=tcp&allowInsecure=0&sni=peaceful-lamprey.otter826.click#%F0%9F%87%AD%F0%9F%87%B0%20v2go%20%7C%20HK%20%7C%20TROJAN%20%7C%2090
