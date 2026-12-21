@@ -1,2 +1,1 @@
 trojan://ca71cf46-cebd-42f1-8c1f-42f60dac6246@217.217.222.230:20003?sni=hk.catxstar.com#%F0%9F%87%A9%F0%9F%87%AA%20v2go%20%7C%20DE%20%7C%20TROJAN%20%7C%2093
-trojan://790c6741-ea40-4af2-99e5-8eaf193d8acc@159.69.25.32:2053?security=tls&sni=wEb-50b051-Fd1a77.KInGneT7dMN.Biz.id&type=ws&path=/tr/xgIpW572ghv1vWk0aW9?ed=2560&Host=wEb-50b051-Fd1a77.KInGneT7dMN.Biz.id#%F0%9F%87%A9%F0%9F%87%AA%20v2go%20%7C%20DE%20%7C%20TROJAN%20%7C%2096

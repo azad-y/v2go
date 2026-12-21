@@ -1,2 +1,2 @@
-hy2://8f8fff16-da19-4ad6-afe9-3d762806b15d@50.7.192.100:443?insecure=1&sni=cdn.cloudapp.info#%F0%9F%87%AC%F0%9F%87%A7%20v2go%20%7C%20GB%20%7C%20HY2%20%7C%2080
-hy2://aa1277571258a76e3274aa6bb30e38aa@48.102.166.185:443?security=tls&obfs=salamander&obfs-password=da46afcd70aee39439c6bfdafa387235&insecure=0#%F0%9F%87%AC%F0%9F%87%A7%20v2go%20%7C%20GB%20%7C%20HY2%20%7C%2092
+vless://b9ede7a5-5b4b-4aee-ac37-2c307e587e47@188.114.97.6:443?encryption=none&type=ws&security=tls&sni=courses.mftplus.qzz.io&fp=unsafe&host=courses.mftplus.qzz.io&path=/eyJqdW5rIjoidVkzQm1ROUg4dyIsInByb3RvY29sIjoidmwiLCJtb2RlIjoicHJveHlpcCIsInBhbmVsSVBzIjpbXX0=#%F0%9F%87%AC%F0%9F%87%A7%20v2go%20%7C%20GB%20%7C%20VLESS%20%7C%2088
+hy2://aa1277571258a76e3274aa6bb30e38aa@48.102.166.185:443/?obfs=salamander&obfs-password=da46afcd70aee39439c6bfdafa387235#%F0%9F%87%AC%F0%9F%87%A7%20v2go%20%7C%20GB%20%7C%20HY2%20%7C%2096
